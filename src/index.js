@@ -46,6 +46,7 @@ export default {
       };
       try {
         if (path === "/api/champion" && method === "GET") return await champion.state(env, deps);
+        if (path === "/api/champion/fights" && method === "GET") return await champion.fights(env, new URL(request.url));
         if (path === "/api/champion/enter" && method === "POST") return await champion.enter(request, env, deps);
         if (path === "/api/champion/fight" && method === "POST") return await champion.fight(request, env, deps);
       } catch (e) {

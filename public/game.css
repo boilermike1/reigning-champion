@@ -71,6 +71,18 @@ p{margin:0}
 .second:hover{background:#235663}
 .second:disabled{opacity:.5;cursor:default}
 .fine{margin-top:14px;font-size:15px;color:var(--dim)}
+.log{padding:32px var(--pad) 16px}
+.log h2{font-size:26px;line-height:1.15}
+#log{max-width:860px;margin:18px 0 20px}
+#log details{border-top:1px solid #12353d}#log details:last-child{border-bottom:1px solid #12353d}
+#log summary{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:2px 14px;align-items:baseline;padding:12px 0;cursor:pointer;list-style:none}
+#log summary::-webkit-details-marker{display:none}
+#log summary:hover strong{text-decoration:underline;text-underline-offset:3px}
+#log summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+#log summary span,#log time{color:var(--dim);font-size:15px;font-variant-numeric:tabular-nums}
+#log strong{font-weight:500;overflow-wrap:anywhere}#log strong.best{color:var(--lime)}
+#log details p{margin:0 0 8px 54px;max-width:64ch}#log details p.fine{margin-bottom:16px}
+@media(max-width:560px){#log summary{grid-template-columns:32px minmax(0,1fr)}#log time{grid-column:2}#log details p{margin-left:46px}}
 .how{padding:32px var(--pad) 48px;color:#c4dcdb}
 .how h2{font-size:26px;line-height:1.15;color:var(--ink)}
 .how p{max-width:68ch;margin-top:12px}

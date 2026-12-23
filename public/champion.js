@@ -1,13 +1,13 @@
 // Reigning Champion: the page flow. arena.js draws; the server (src/champion.js) does the AI work and
 // keeps the champion.
-import { Arena, cutout } from './arena.js';
+import { Arena, cutout, standIn } from './arena.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(Boolean)); return e; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const streak = (n) => plural(n, 'win') + (n > 1 ? ' in a row' : '');
-const mid = (name) => name.replace(/^(A|An|The) /, (x) => x.toLowerCase()); // "A mop" inside a sentence
+const mid = (name) => name.replace(/^(A|An|The|Two|Three|Some|Ten) /, (x) => x.toLowerCase()); // "A mop" inside a sentence
 
 const IDEAS = ['Ten thousand bees', 'T. rex on roller skates', 'Octopus with eight swords', 'The Moon', 'The concept of Mondays', 'A shark in a bow tie', 'A tax audit', 'A revolving door', 'A very patient snail', 'A slightly damp sock', 'A haunted vending machine', 'A knight made of cheese', 'A raccoon with a plan', 'A runaway shopping cart', 'An angry thundercloud', 'A cactus that wants a hug'];
 
@@ -76,8 +76,8 @@ const pics = new IntersectionObserver((seen) => seen.forEach(async (e) => {
 }), { rootMargin: '300px' });
 
 function plate(f, line, lineClass) {
-  const pic = f.image && el('canvas', { width: 480, height: 480 });
-  if (pic) { pic.dataset.src = f.image; pics.observe(pic); }
+  const pic = f.image ? el('canvas', { width: 480, height: 480 }) : standIn(f, 480); // emoji when there is no drawing
+  if (f.image) { pic.dataset.src = f.image; pics.observe(pic); }
   const isChamp = f.id === game.champion.id, lost = game.beaten.includes(f.name);
   const back = el('button', { type: 'button', textContent: isChamp ? 'Champion now' : lost ? 'Lost to this champion' : 'Bring it back', disabled: isChamp || lost, onclick: () => bringBack(f) });
   const keep = f.image && el('button', { type: 'button', textContent: 'Save drawing', onclick: () => save(f, keep) });
@@ -92,6 +92,33 @@ function showWall() {
   $('recent-part').hidden = !game.recent.length;
   $('recent').replaceChildren(...game.recent.map((f) => plate(f, (f.wins ? plural(f.wins, 'win') : 'No wins') + (f.lostTo ? ', lost to ' + mid(f.lostTo) : ''))));
 }
+
+// ---------- the fight log ----------
+let oldest = 0; // number of the oldest fight shown
+function logRow(x) {
+  const kept = x.winner === 'champion', [won, lost] = kept ? [x.champion, x.challenger] : [x.challenger, x.champion];
+  const when = new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return el('details', {},
+    el('summary', {}, el('span', { textContent: x.n }), el('strong', { textContent: won + (kept ? ' beat ' : ' took the title from ') + mid(lost), className: kept ? '' : 'best' }), el('time', { textContent: when, dateTime: new Date(x.at).toISOString() })),
+    ...x.lines.map((l) => el('p', { textContent: l })),
+    el('p', { className: 'fine', textContent: 'Odds: ' + x.champion + ' ' + x.chance + '%, ' + x.challenger + ' ' + (100 - x.chance) + '%.' }));
+}
+async function showLog(older) {
+  $('log-more').disabled = true;
+  try {
+    const r = await (await fetch('/api/champion/fights' + (older ? '?before=' + oldest : ''))).json(), rows = r.fights.map(logRow);
+    if (older) $('log').append(...rows); else $('log').replaceChildren(...rows);
+    if (r.fights.length) oldest = r.fights.at(-1).n;
+    $('log-more').hidden = !r.more; $('log-more').textContent = 'Show earlier fights';
+    $('log-note').textContent = rows.length || older ? 'Every fight so far, newest first. Pick one to read how it went.' : 'No fights yet.';
+  } catch { $('log-more').hidden = false; $('log-more').textContent = "Couldn't load the fights. Try again"; }
+  $('log-more').disabled = false;
+}
+$('log-more').onclick = () => showLog(!!oldest);
+// Loaded when it is about to scroll into view.
+let logSeen = false;
+new IntersectionObserver((seen, io) => { if (seen.some((e) => e.isIntersecting)) { io.disconnect(); logSeen = true; showLog(); } }, { rootMargin: '400px' }).observe($('log-part'));
+
 async function bringBack(f) {
   if (busy) return;
   if (!$('after').hidden) await reset();
@@ -160,7 +187,7 @@ function making(look) {
   if (!look) return;
   $('making-look').textContent = look;
   const start = Date.now();
-  bar = setInterval(() => { $('making-bar').style.width = 96 * (1 - Math.exp(-(Date.now() - start) / 11000)) + '%'; }, 100);
+  bar = setInterval(() => { if (Date.now() - start > 35000) working('Still drawing. Some fighters take a second try'); $('making-bar').style.width = 96 * (1 - Math.exp(-(Date.now() - start) / 11000)) + '%'; }, 100);
 }
 
 async function start(e) {
@@ -236,7 +263,7 @@ function finish(r) {
   $('calls').append(el('h2', { textContent: (kept ? 'Still champion: ' : 'New champion: ') + top.name }));
   const rows = [
     ['Prompt for the drawing', r.made.look],
-    ['Drawing', { drawn: 'Drawn by Gemini and checked by Claude', reused: 'Reused from an earlier fight' }[r.made.drawing] || 'None this time, so it fought as points of light'],
+    ['Drawing', { drawn: 'Drawn by Gemini and checked by Claude', reused: 'Reused from an earlier fight' }[r.made.drawing] || 'None this time, so it fought as emoji'],
     ['AI cost', '$' + r.made.cost.toFixed(4)], ['AI time', (r.made.ms / 1000).toFixed(1) + ' seconds']];
   $('made-list').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
   $('made').hidden = false; $('after').hidden = false; $('replay').hidden = arena.mq.matches || !r.script;
@@ -251,6 +278,7 @@ function finish(r) {
   };
   // Update the wall without touching the ring.
   fetch('/api/champion').then((x) => x.json()).then((g) => { if (g.champion) { game = g; showWall(); } }).catch(() => {});
+  if (logSeen) showLog();
 }
 
 async function reset() {

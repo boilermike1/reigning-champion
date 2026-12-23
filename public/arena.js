@@ -66,6 +66,16 @@ function drawArt(g, art, N) {
   front.forEach(extra);
 }
 
+// A still picture of a fighter's emoji, for lists. Null when nothing fits its name.
+export function standIn(f, size) {
+  const art = f.art || guessArt(f.name);
+  if (!art) return null;
+  const c = el('canvas', { width: size, height: size }), g = c.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  drawArt(g, art, size);
+  return c;
+}
+
 // ---------- moves ----------
 // Each move gives the poses of the attacker (A) and defender (D) at time u (0 to 1). Offsets are in
 // fighter widths; x is toward the opponent for A and away from the attacker for D. gap = distance to

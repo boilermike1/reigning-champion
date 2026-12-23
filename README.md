@@ -24,6 +24,8 @@ Visitor types a name  →  Turnstile  →  Haiku: screen it, score it, describe 
 - **Animated by the script.** Claude picks a move for each line (charge, slam, trap and so on) and how the loser leaves. `arena.js` turns those into a canvas animation, using the drawing with its background removed.
 - **Something to watch while you wait.** A drawing usually takes 7 to 15 seconds, so a hologram made of emoji stands in until it's ready.
 - **Wall of champions.** Three wins in a row earns a permanent place. Past champions can be sent back in, and any drawing can be saved with a transparent background.
+- **A second try at drawing.** Claude checks every drawing. When it turns one down, it rewrites the description to remove the problem and Gemini draws again, once. A fighter that still has no drawing appears as emoji.
+- **Fight log.** Every finished fight is listed at the bottom of the page, with the odds and how it went.
 
 ## Limits and safeguards
 

@@ -9,6 +9,7 @@ const TEXT_RESERVE = 0.005;  // held while Claude is working
 const DRAW_RESERVE = 0.06;   // held while Gemini is drawing
 const TEXT_ONLY_BELOW = 0.25; // the last of the daily budget goes to fights without new drawings
 const WALL_WINS = 3;         // wins in one reign needed for the wall of champions
+const LOG_PAGE = 20;         // fights per page of the log
 const ENTRY_MINUTES = 15;    // how long an entered challenger can wait before its fight
 
 const json = (data, status = 200) =>
@@ -78,6 +79,20 @@ export async function state(env, { visitor }) {
     fights: total.n,
     limit,
     remaining: Math.max(0, limit - used),
+  });
+}
+
+// The fight log, newest first, a page at a time. Fights with a removed fighter stay out of it.
+export async function fights(env, url) {
+  const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+  const { results } = await env.DB.prepare(
+    `SELECT x.*, c.name AS champion, f.name AS challenger
+       FROM (SELECT ROW_NUMBER() OVER (ORDER BY created_at, id) AS n, created_at, champion_id, challenger_id, winner, chance, lines FROM champ_fights WHERE status = 'done') x
+       JOIN champ_fighters c ON c.id = x.champion_id JOIN champ_fighters f ON f.id = x.challenger_id
+      WHERE x.n < ? AND c.removed = 0 AND f.removed = 0 ORDER BY x.n DESC LIMIT ?`).bind(before, LOG_PAGE + 1).all();
+  return json({
+    fights: results.slice(0, LOG_PAGE).map((x) => ({ n: x.n, at: x.created_at, champion: x.champion, challenger: x.challenger, winner: x.winner, chance: x.chance, lines: JSON.parse(x.lines || "[]") })),
+    more: results.length > LOG_PAGE,
   });
 }
 
@@ -166,26 +181,39 @@ export async function fight(request, env, { visitor }) {
   let spent = row.cost_usd, note = null, drew = null;
   const finish = (cols) => update(env, id, { ...cols, note, cost_usd: round(spent), ms: (row.ms || 0) + Date.now() - started });
 
-  // A failed drawing never stops the fight: the challenger goes in as its name in lights.
+  // A failed drawing never stops the fight: the challenger goes in as its emoji stand-in.
+  // A rejected one gets a second try from a safer description, if the budget allows.
+  const holdMore = async () =>
+    (await env.DB.prepare(`UPDATE champ_fights SET cost_usd = cost_usd + ? WHERE id = ? AND ${SPENT} + ? <= ?`)
+      .bind(DRAW_RESERVE, id, day, DRAW_RESERVE, budget - TEXT_ONLY_BELOW).run()).meta.changes === 1;
   const drawFighter = async () => {
+    let look = foe.look;
     try {
-      const d = await draw(env, foe.look);
-      spent += d.cost;
-      note = d.note;
-      if (d.b64) {
-        // Keep rejected drawings too, for /admin.
-        const key = `champion/${id}.${d.type.includes("png") ? "png" : "jpg"}`;
-        await env.IMAGES.put(key, Buffer.from(d.b64, "base64"), { httpMetadata: { contentType: d.type } });
-        if (d.ok) {
-          await env.DB.prepare("UPDATE champ_fighters SET image_key = ?, image_type = ? WHERE id = ? AND image_key IS NULL").bind(key, d.type, foe.id).run();
-          foe.image_key = key;
-        } else note += ` Kept at ${key}.`;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const d = await draw(env, look);
+        spent += d.cost;
+        note = [note, d.note].filter(Boolean).join(" Second try: ");
+        if (d.b64) {
+          // Keep rejected drawings too, for /admin.
+          const key = `champion/${id}${attempt > 1 ? "-2" : ""}.${d.type.includes("png") ? "png" : "jpg"}`;
+          await env.IMAGES.put(key, Buffer.from(d.b64, "base64"), { httpMetadata: { contentType: d.type } });
+          if (d.ok) {
+            await env.DB.prepare("UPDATE champ_fighters SET image_key = ?, image_type = ?, look = ? WHERE id = ? AND image_key IS NULL").bind(key, d.type, look, foe.id).run();
+            foe.image_key = key;
+            foe.look = look;
+            drew = "drawn";
+            return;
+          }
+          note += ` Kept at ${key}.`;
+        }
+        look = d.retry || look;
+        if (attempt === 1 && !(await holdMore())) break;
       }
-      if (!d.ok) await env.DB.prepare("UPDATE champ_fighters SET no_drawing = 1 WHERE id = ?").bind(foe.id).run();
-      drew = d.ok ? "drawn" : "declined";
+      await env.DB.prepare("UPDATE champ_fighters SET no_drawing = 1 WHERE id = ?").bind(foe.id).run();
+      drew = "declined";
     } catch (e) {
       console.error("champion drawing failed", id, e?.stack || e);
-      note = `Drawing failed: ${String(e?.message || e).slice(0, 200)}`;
+      note = `${note ? note + " Then drawing" : "Drawing"} failed: ${String(e?.message || e).slice(0, 200)}`;
       spent += DRAW_RESERVE; // unknown, so count it as if it had been charged
       drew = "failed";
     }
