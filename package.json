@@ -1,0 +1,19 @@
+{
+  "name": "reigning-champion",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply reigning-champion --local",
+    "db:remote": "wrangler d1 migrations apply reigning-champion --remote",
+    "seed:local": "wrangler r2 object put reigning-champion-images/champion/goose.jpg --file seed/goose.jpg --content-type image/jpeg --local",
+    "seed:remote": "wrangler r2 object put reigning-champion-images/champion/goose.jpg --file seed/goose.jpg --content-type image/jpeg --remote"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.10.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.164.0"
+  }
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reigning Champion</title>
+  <meta name="theme-color" content="#031318">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400;600;700&family=Funnel+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/game.css">
+</head>
+<body>
+<main>
+  <section class="title">
+    <h1>Reigning Champion</h1>
+    <p>Challenge it with anything you can type. Winner stays on.</p>
+  </section>
+
+  <section aria-label="The arena">
+    <div class="stage">
+      <canvas id="arena" role="img"></canvas>
+      <p id="caption" aria-hidden="true"></p>
+    </div>
+    <div class="names">
+      <div><strong id="champ-name"></strong><span id="champ-line"></span><i class="energy" aria-hidden="true"><b id="champ-energy"></b></i><button type="button" class="save" id="champ-save" hidden>Save drawing</button></div>
+      <div><strong id="foe-name"></strong><span id="foe-line"></span><i class="energy" aria-hidden="true"><b id="foe-energy"></b></i><button type="button" class="save" id="foe-save" hidden>Save drawing</button></div>
+    </div>
+  </section>
+
+  <section class="ring">
+    <div id="tape"></div>
+    <div id="pick">
+      <form id="fight-form">
+        <label for="foe">Who should fight it?</label>
+        <div class="entry">
+          <input id="foe" type="text" maxlength="60" autocomplete="off" placeholder="A shark in a bow tie">
+          <button type="submit" class="primary" id="fight">Fight</button>
+        </div>
+      </form>
+      <div class="chips" id="picks"></div>
+      <div id="turnstile"></div>
+      <p class="fine" id="remaining"></p>
+    </div>
+    <div id="calls" aria-live="polite"></div>
+    <p class="wait" id="wait" role="status" hidden></p>
+    <div class="making" id="making" hidden>
+      <i><b id="making-bar"></b></i>
+      <p id="making-look"></p>
+    </div>
+    <div class="after" id="after" hidden>
+      <button type="button" class="primary" id="again">Send another challenger</button>
+      <button type="button" class="second" id="replay">Watch it again</button>
+    </div>
+    <details class="made" id="made" hidden>
+      <summary>How this fight was made</summary>
+      <dl id="made-list"></dl>
+    </details>
+  </section>
+
+  <section class="past">
+    <h2>Wall of champions</h2>
+    <p class="fine" id="wall-note"></p>
+    <div id="wall" class="fighters"></div>
+    <div id="recent-part" hidden>
+      <h3>Recent champions</h3>
+      <div id="recent" class="fighters small"></div>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2>How it works</h2>
+    <p>Claude screens each challenger, scores it, and sets the odds. A random draw weighted by those odds picks the winner, and Claude calls the fight. Gemini draws each fighter the first time it enters.</p>
+    <p>Past champions can come back for another try, once per reigning champion. Drawings save as pictures with a transparent background.</p>
+    <p>The champion is the same for everyone. It loses 2 points off its odds with every win, so no one holds the title forever.</p>
+  </section>
+</main>
+<script type="module" src="/champion.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
+</body>
+</html>

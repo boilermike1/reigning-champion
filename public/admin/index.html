@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Reigning Champion Admin</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/game.css">
+  <style>
+    main { max-width: 1180px; margin: 0 auto; padding: 32px 20px; }
+    .stats { display: flex; flex-wrap: wrap; gap: 32px; margin: 16px 0 24px; }
+    .fact b { display: block; font-size: 26px; }
+    .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
+    .card { background: var(--band); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .card img, .noimg { width: 100%; aspect-ratio: 1; }
+    .noimg { display: grid; place-items: center; color: var(--dim); }
+    .pill { display: inline-block; margin-right: 8px; color: var(--lime); }
+    .input { font-weight: 600; }
+    .meta { color: var(--dim); font-size: 15px; }
+    details { margin-top: 24px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Reigning Champion</h1>
+  <div class="stats" id="champ-stats"></div>
+  <ul class="grid" id="champ-grid"></ul>
+  <details><summary>Latest 60 entries, including blocked ones</summary><ul id="champ-log"></ul></details>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  async function load() {
+    const res = await fetch("/api/admin/champion");
+    if (!res.ok) { $("champ-grid").innerHTML = `<li>Couldn't load (${res.status}).</li>`; return; }
+    const d = await res.json();
+    $("champ-stats").innerHTML = [[d.today.n, "entries today"], ["$" + d.today.spend.toFixed(2) + " / $" + d.budget.toFixed(2), "spent today"]]
+      .map(([b, s]) => `<div class="fact"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+    $("champ-grid").innerHTML = d.fighters.map((f) => `<li class="card">
+      ${f.drawn ? `<img loading="lazy" src="/api/admin/champion/${esc(f.id)}" alt="" style="aspect-ratio: 1; object-fit: contain;">` : `<div class="noimg">No drawing</div>`}
+      <div>${f.champion ? `<span class="pill approved">champion</span>` : f.reigns ? `<span class="pill done">former champion</span>` : ""}${f.removed ? `<span class="pill blocked">removed</span>` : ""}</div>
+      <div class="input">${esc(f.name)}</div>
+      <p class="meta">${f.strength} / ${f.cunning} / ${f.chaos} · ${esc(new Date(f.created_at).toLocaleString())}</p>
+      <div class="acts"><button data-id="${esc(f.id)}" data-r="${f.removed ? 0 : 1}">${f.removed ? "Put back" : "Remove from the game"}</button></div></li>`).join("");
+    $("champ-log").innerHTML = d.fights.map((x) => `<li><b>${esc(x.input)}</b> · ${esc(x.status)}${x.category && x.category !== "ok" ? ` (${esc(x.category)})` : ""}${x.winner ? ` · ${esc(x.winner === "champion" ? x.champion : x.challenger)} won, champion's odds ${x.chance}%` : ""}${x.note ? ` · ${esc(x.note)}` : ""} · $${Number(x.cost_usd).toFixed(4)} · ${esc(new Date(x.created_at).toLocaleString())}</li>`).join("");
+  }
+  $("champ-grid").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-r]"); if (!b) return;
+    await fetch(`/api/admin/champion/${b.dataset.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ removed: b.dataset.r === "1" }) });
+    load();
+  });
+  load();
+})();
+</script>
+</body>
+</html>
