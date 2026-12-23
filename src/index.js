@@ -6,9 +6,18 @@ import { isAdmin } from "./access.js";
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
+// Devices on a modern (IPv6) connection change address through the day, but the first half stays the
+// same for the whole home, so that half is what counts.
+const homeNetwork = (ip) => {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::").map((part) => (part ? part.split(":") : []));
+  const groups = tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+};
+
 // Visitors are counted by a salted hash of their IP address; the address itself is never stored.
 async function visitorId(request, env) {
-  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const ip = homeNetwork(request.headers.get("CF-Connecting-IP") || "local");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${env.VISITOR_SALT}|${ip}`));
   return Buffer.from(digest).toString("hex").slice(0, 32);
 }

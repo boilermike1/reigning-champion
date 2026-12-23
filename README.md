@@ -28,7 +28,7 @@ Visitor types a name  →  Turnstile  →  Haiku: screen it, score it, describe 
 ## Limits and safeguards
 
 - A daily AI budget for the whole game, held in advance so that simultaneous fights can't overspend it. The last $0.25 of the day goes to fights without new drawings.
-- A daily number of fights per visitor, counted by a salted hash of the IP address. The address itself is never stored.
+- A daily number of fights per visitor, counted by a salted hash of the IP address. IPv6 addresses are grouped by home network (/64), since devices change them through the day. The address itself is never stored.
 - Cloudflare Turnstile on every entry, and an on/off switch.
 - An admin page, behind Cloudflare Access, that shows every entry and takes any fighter down. If the champion is removed, the title goes back to the one before it.
 
