@@ -19,6 +19,9 @@ const dayStart = () => {
   const d = new Date();
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 };
+// The day's AI budget. CHAMPION_BOOST_USD replaces the usual amount until CHAMPION_BOOST_UNTIL, then stops by itself.
+export const dailyBudget = (env, now = Date.now()) =>
+  Number(now < Date.parse(env.CHAMPION_BOOST_UNTIL || "") ? env.CHAMPION_BOOST_USD : env.CHAMPION_DAILY_BUDGET_USD);
 const round = (n) => Math.round(n * 1e5) / 1e5;
 const say = (status, message, code = 200, extra = {}) => json({ status, message, ...extra }, code);
 
@@ -82,18 +85,42 @@ export async function state(env, { visitor }) {
   });
 }
 
-// The fight log, newest first, a page at a time. Fights with a removed fighter stay out of it.
+// Adds both fighters to each fight row. Fights with a removed fighter are dropped.
+async function withFighters(env, rows) {
+  const ids = [...new Set(rows.flatMap((x) => [x.champion_id, x.challenger_id]))];
+  if (!ids.length) return [];
+  const { results } = await env.DB.prepare(`SELECT * FROM champ_fighters WHERE removed = 0 AND id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).all();
+  const who = new Map(results.map((f) => [f.id, publicFighter(f)]));
+  return rows.filter((x) => who.has(x.champion_id) && who.has(x.challenger_id)).map((x) => ({
+    id: x.id, n: x.n, at: x.created_at, status: x.status, champion: who.get(x.champion_id), challenger: who.get(x.challenger_id),
+    entrance: x.entrance, winner: x.winner, chance: x.chance, lines: JSON.parse(x.lines || "[]"), script: JSON.parse(x.script || "null"),
+  }));
+}
+
+// The fight log, newest first, a page at a time.
 export async function fights(env, url) {
   const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
   const { results } = await env.DB.prepare(
-    `SELECT x.*, c.name AS champion, f.name AS challenger
-       FROM (SELECT ROW_NUMBER() OVER (ORDER BY created_at, id) AS n, created_at, champion_id, challenger_id, winner, chance, lines FROM champ_fights WHERE status = 'done') x
+    `SELECT x.*
+       FROM (SELECT ROW_NUMBER() OVER (ORDER BY COALESCE(done_at, created_at), id) AS n, id, created_at, status, champion_id, challenger_id, winner, chance, lines, script FROM champ_fights WHERE status = 'done') x
        JOIN champ_fighters c ON c.id = x.champion_id JOIN champ_fighters f ON f.id = x.challenger_id
       WHERE x.n < ? AND c.removed = 0 AND f.removed = 0 ORDER BY x.n DESC LIMIT ?`).bind(before, LOG_PAGE + 1).all();
-  return json({
-    fights: results.slice(0, LOG_PAGE).map((x) => ({ n: x.n, at: x.created_at, champion: x.champion, challenger: x.challenger, winner: x.winner, chance: x.chance, lines: JSON.parse(x.lines || "[]") })),
-    more: results.length > LOG_PAGE,
-  });
+  return json({ fights: await withFighters(env, results.slice(0, LOG_PAGE)), more: results.length > LOG_PAGE });
+}
+
+// What is happening right now: fights under way, and those finished after "since". Open pages ask every few seconds.
+export async function live(env, url) {
+  const now = Date.now(), since = Math.max(Number(url.searchParams.get("since")) || now, now - 120_000);
+  const [champ, { results }] = await Promise.all([
+    currentReign(env),
+    env.DB.prepare(
+      `SELECT id, created_at, status, champion_id, challenger_id, entrance, winner, chance, lines, script FROM champ_fights
+        WHERE created_at > ? AND ((status = 'fighting' AND created_at > ?) OR (status = 'done' AND done_at > ?)) ORDER BY created_at DESC LIMIT 10`)
+      .bind(now - (ENTRY_MINUTES + 5) * 60_000, now - 180_000, since).all(),
+  ]);
+  // A fight under way is against whoever holds the title now.
+  const rows = results.map((x) => (x.status === "fighting" ? { ...x, champion_id: champ?.id } : x)).filter((x) => x.champion_id && x.champion_id !== x.challenger_id);
+  return json({ now, title: champ ? `${champ.id}:${champ.wins}` : "", fights: await withFighters(env, rows) });
 }
 
 const comeback = (name) => {
@@ -119,7 +146,7 @@ export async function enter(request, env, { visitor, verifyTurnstile }) {
     `INSERT INTO champ_fights (id, created_at, visitor, input, status, cost_usd)
      SELECT ?, ?, ?, ?, 'screening', ?
       WHERE (SELECT COUNT(*) FROM champ_fights WHERE visitor = ? AND created_at >= ? AND ${COUNTED}) < ? AND ${SPENT} + ? <= ?`
-  ).bind(id, started, visitor, input, TEXT_RESERVE, visitor, day, limit, day, TEXT_RESERVE, Number(env.CHAMPION_DAILY_BUDGET_USD)).run();
+  ).bind(id, started, visitor, input, TEXT_RESERVE, visitor, day, limit, day, TEXT_RESERVE, dailyBudget(env)).run();
   if (!held.meta.changes) {
     return (await usedToday(env, visitor)) >= limit
       ? say("limit", `That's ${limit} fights for today. Come back tomorrow for more.`, 429)
@@ -151,7 +178,7 @@ export async function enter(request, env, { visitor, verifyTurnstile }) {
       if (!champ) return say("paused", "The ring is closed for now. Check back soon.", 503);
       return say("repeat", lost ? `${f.name} already lost to this champion. Send something new.` : `${f.name} already holds the title. Send something to beat it.`);
     }
-    await done({ status: "entered", category: "ok", challenger_id: f.id });
+    await done({ status: "entered", category: "ok", challenger_id: f.id, entrance: s.entrance });
     return json({ status: "entered", fight: id, fighter: publicFighter(f), entrance: s.entrance, look: f.look, drawn: !!f.image_key || !!f.no_drawing });
   } catch (e) {
     console.error("champion enter failed", id, e?.stack || e);
@@ -171,7 +198,7 @@ export async function fight(request, env, { visitor }) {
   if (!foe) return say("blocked", "That one isn't allowed back in the ring. Try something else.");
 
   // Claim the fight (so it runs once) and hold the money, with a new drawing if the budget allows one.
-  const budget = Number(env.CHAMPION_DAILY_BUDGET_USD), day = dayStart();
+  const budget = dailyBudget(env), day = dayStart();
   const claim = async (hold, cap) =>
     (await env.DB.prepare(`UPDATE champ_fights SET status = 'fighting', cost_usd = cost_usd + ? WHERE id = ? AND status = 'entered' AND ${SPENT} + ? <= ?`)
       .bind(hold, id, day, hold, cap).run()).meta.changes === 1;
@@ -247,7 +274,7 @@ export async function fight(request, env, { visitor }) {
         ])
         : [await env.DB.prepare("UPDATE champ_reigns SET wins = wins + 1 WHERE id = ? AND ended_at IS NULL").bind(champ.reign_id).run()];
       if (saved.meta.changes) {
-        await finish({ status: "done", champion_id: champ.id, reign_id: champ.reign_id, winner: verdict.winner, chance: verdict.chance, lines: JSON.stringify(verdict.lines) });
+        await finish({ status: "done", champion_id: champ.id, reign_id: champ.reign_id, winner: verdict.winner, chance: verdict.chance, lines: JSON.stringify(verdict.lines), script: JSON.stringify(verdict.script), done_at: Date.now() });
         return json({
           status: "done", winner: verdict.winner, chance: verdict.chance, lines: verdict.lines, script: verdict.script,
           champion: { ...publicFighter(champ), wins: champ.wins }, challenger: publicFighter(foe),
@@ -288,7 +315,7 @@ export async function adminList(env) {
         ORDER BY x.created_at DESC LIMIT 60`).all(),
     env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS spend FROM champ_fights WHERE created_at >= ?").bind(dayStart()).first(),
   ]);
-  return json({ fighters: fighters.results, fights: fights.results, today, budget: Number(env.CHAMPION_DAILY_BUDGET_USD) });
+  return json({ fighters: fighters.results, fights: fights.results, today, budget: dailyBudget(env) });
 }
 
 // Taking down the reigning champion gives the title back to the most recent champion still standing.

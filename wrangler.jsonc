@@ -15,6 +15,9 @@
     // On/off switch, total AI spend per day (all visitors), and fights per visitor per day.
     "CHAMPION_ENABLED": "true",
     "CHAMPION_DAILY_BUDGET_USD": "2",
+    // Optional: a higher daily cap until a set moment, for a launch or a party.
+    // "CHAMPION_BOOST_USD": "5",
+    // "CHAMPION_BOOST_UNTIL": "2027-01-06T00:00:00-06:00",
     "CHAMPION_DAILY_FIGHTS": "8",
     // What Gemini charges per picture, used to track spend. Check it against current pricing.
     "GEMINI_COST_PER_IMAGE": "0.052",

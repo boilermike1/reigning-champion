@@ -25,11 +25,12 @@ Visitor types a name  →  Turnstile  →  Haiku: screen it, score it, describe 
 - **Something to watch while you wait.** A drawing usually takes 7 to 15 seconds, so a hologram made of emoji stands in until it's ready.
 - **Wall of champions.** Three wins in a row earns a permanent place. Past champions can be sent back in, and any drawing can be saved with a transparent background.
 - **A second try at drawing.** Claude checks every drawing. When it turns one down, it rewrites the description to remove the problem and Gemini draws again, once. A fighter that still has no drawing appears as emoji.
-- **Fight log.** Every finished fight is listed at the bottom of the page, with the odds and how it went.
+- **Fight log.** Every finished fight is listed at the bottom of the page, with the odds and how it went, and can be played again.
+- **One ring for everyone.** If two people fight at once, each fight is judged on its own and saved in the order it finishes. When the title changes hands partway through, the slower challenger faces the new champion instead. Anyone else on the page sees the fight live; the page asks for news every few seconds.
 
 ## Limits and safeguards
 
-- A daily AI budget for the whole game, held in advance so that simultaneous fights can't overspend it. The last $0.25 of the day goes to fights without new drawings.
+- A daily AI budget for the whole game, held in advance so that simultaneous fights can't overspend it. The last $0.25 of the day goes to fights without new drawings. The budget can be raised until a set date in `wrangler.jsonc`.
 - A daily number of fights per visitor, counted by a salted hash of the IP address. IPv6 addresses are grouped by home network (/64), since devices change them through the day. The address itself is never stored.
 - Cloudflare Turnstile on every entry, and an on/off switch.
 - An admin page, behind Cloudflare Access, that shows every entry and takes any fighter down. If the champion is removed, the title goes back to the one before it.

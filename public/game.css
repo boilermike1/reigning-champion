@@ -56,7 +56,7 @@ p{margin:0}
 .stage{position:relative}
 #caption{position:absolute;left:50%;top:-36px;transform:translateX(-50%);width:min(760px,calc(100% - 32px));text-align:center;text-wrap:balance;font-family:var(--display);font-weight:600;font-size:clamp(18px,2vw,26px);line-height:1.25;text-shadow:0 0 14px var(--bg),0 0 5px var(--bg);opacity:0;transition:opacity .25s;pointer-events:none}
 #caption.on{opacity:1}
-.title p{transition:opacity .25s}[data-phase=fight] .title p{opacity:0}
+.title p{transition:opacity .25s}[data-phase=fight] .title p,.captioned .title p{opacity:0}
 .energy{display:block;height:6px;max-width:220px;margin:8px auto 0;border-radius:3px;background:var(--track);overflow:hidden;opacity:0;transition:opacity .3s}
 .energy b{display:block;height:6px;width:100%;border-radius:3px;background:var(--lime);transition:width .5s}
 #foe-energy{background:#ff8f7a}
@@ -83,6 +83,12 @@ p{margin:0}
 #log strong{font-weight:500;overflow-wrap:anywhere}#log strong.best{color:var(--lime)}
 #log details p{margin:0 0 8px 54px;max-width:64ch}#log details p.fine{margin-bottom:16px}
 @media(max-width:560px){#log summary{grid-template-columns:32px minmax(0,1fr)}#log time{grid-column:2}#log details p{margin-left:46px}}
+.live{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 14px;min-height:44px;margin-bottom:6px;text-align:center}
+.live span:not(:empty)::before{content:"";display:inline-block;width:9px;height:9px;margin-right:9px;border-radius:50%;background:#ff7a66}
+.live button,#log .watch{min-height:44px;padding:0;background:none;color:var(--lime);text-decoration:underline;text-underline-offset:3px;font-size:16px}
+.live button:hover,#log .watch:hover{color:#fff}
+#log .watch{display:block;margin:-10px 0 10px 54px}#log .watch:disabled{color:var(--dim);text-decoration:none;cursor:default}
+@media(max-width:560px){#log .watch{margin-left:46px}}
 .how{padding:32px var(--pad) 48px;color:#c4dcdb}
 .how h2{font-size:26px;line-height:1.15;color:var(--ink)}
 .how p{max-width:68ch;margin-top:12px}

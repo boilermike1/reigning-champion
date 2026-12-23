@@ -20,7 +20,10 @@ const stats = ['Strength', 'Cunning', 'Chaos'].map((label) => {
 });
 
 let game = null;     // the latest answer from /api/champion
-let busy = false;    // a fight is under way
+let busy = false;    // your own fight, or a replay, is under way
+let inRing = null;   // id of the fighter drawn on the champion's side
+let watching = null; // id of another visitor's fight being shown
+let showing = 0;     // goes up whenever something new takes over the arena
 let picked = null;   // a past champion chosen from the wall
 let siteKey = '', widget = null;
 let asking = false;  // the bot check is showing a box to tick
@@ -50,7 +53,7 @@ function showFoe(f, line) {
 const energy = (a, b) => { $('champ-energy').style.width = a + '%'; $('foe-energy').style.width = b + '%'; };
 const say = (text, className) => $('calls').append(el('p', { textContent: text, className: className || '' }));
 function working(text) { $('wait').hidden = !text; $('wait').textContent = text || ''; }
-function caption(text) { $('caption').textContent = text || $('caption').textContent; $('caption').classList.toggle('on', !!text); }
+function caption(text) { $('caption').textContent = text || $('caption').textContent; $('caption').classList.toggle('on', !!text); document.body.classList.toggle('captioned', !!text); }
 
 // Saves a fighter as a PNG with a transparent background.
 async function save(f, button) {
@@ -94,33 +97,45 @@ function showWall() {
 }
 
 // ---------- the fight log ----------
-let oldest = 0; // number of the oldest fight shown
+let oldest = 0, newest = 0; // numbers of the fights shown
 function logRow(x) {
-  const kept = x.winner === 'champion', [won, lost] = kept ? [x.champion, x.challenger] : [x.challenger, x.champion];
+  const kept = x.winner === 'champion', a = x.champion.name, b = x.challenger.name, [won, lost] = kept ? [a, b] : [b, a];
   const when = new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return el('details', {},
     el('summary', {}, el('span', { textContent: x.n }), el('strong', { textContent: won + (kept ? ' beat ' : ' took the title from ') + mid(lost), className: kept ? '' : 'best' }), el('time', { textContent: when, dateTime: new Date(x.at).toISOString() })),
     ...x.lines.map((l) => el('p', { textContent: l })),
-    el('p', { className: 'fine', textContent: 'Odds: ' + x.champion + ' ' + x.chance + '%, ' + x.challenger + ' ' + (100 - x.chance) + '%.' }));
+    el('p', { className: 'fine', textContent: 'Odds: ' + a + ' ' + x.chance + '%, ' + b + ' ' + (100 - x.chance) + '%.' }),
+    el('button', { type: 'button', className: 'watch', textContent: 'Watch this fight', disabled: busy, onclick: () => replay(x) }));
 }
 async function showLog(older) {
   $('log-more').disabled = true;
   try {
     const r = await (await fetch('/api/champion/fights' + (older ? '?before=' + oldest : ''))).json(), rows = r.fights.map(logRow);
     if (older) $('log').append(...rows); else $('log').replaceChildren(...rows);
-    if (r.fights.length) oldest = r.fights.at(-1).n;
+    if (r.fights.length) { oldest = r.fights.at(-1).n; if (!older) newest = r.fights[0].n; }
     $('log-more').hidden = !r.more; $('log-more').textContent = 'Show earlier fights';
-    $('log-note').textContent = rows.length || older ? 'Every fight so far, newest first. Pick one to read how it went.' : 'No fights yet.';
+    $('log-note').textContent = rows.length || older ? 'Every fight so far, newest first. Pick one to read how it went or watch it again.' : 'No fights yet.';
   } catch { $('log-more').hidden = false; $('log-more').textContent = "Couldn't load the fights. Try again"; }
   $('log-more').disabled = false;
 }
 $('log-more').onclick = () => showLog(!!oldest);
+// Adds new fights on top, leaving anything you have opened as it is.
+async function updateLog() {
+  if (!logSeen) return;
+  try {
+    const { fights } = await (await fetch('/api/champion/fights')).json(), fresh = fights.filter((x) => x.n > newest);
+    if (!fresh.length) return;
+    if (!newest || fresh.length === fights.length && fights.at(-1).n > newest + 1) return showLog();
+    newest = fresh[0].n; $('log').prepend(...fresh.map(logRow));
+  } catch { /* the next fight will bring it up to date */ }
+}
 // Loaded when it is about to scroll into view.
 let logSeen = false;
 new IntersectionObserver((seen, io) => { if (seen.some((e) => e.isIntersecting)) { io.disconnect(); logSeen = true; showLog(); } }, { rootMargin: '400px' }).observe($('log-part'));
 
 async function bringBack(f) {
   if (busy) return;
+  leave();
   if (!$('after').hidden) await reset();
   picked = f; $('foe').value = f.name;
   showFoe(f, 'Back for another try'); ready();
@@ -130,8 +145,12 @@ async function bringBack(f) {
 }
 
 // ---------- waiting for a challenger ----------
+async function putChampion(c) {
+  inRing = c.id;
+  const pic = c.image && (await cutout(c.image));
+  if (inRing === c.id) arena.put('a', c, pic);
+}
 async function refresh() {
-  const before = game && game.champion && game.champion.id;
   game = await (await fetch('/api/champion')).json();
   const c = game.champion;
   siteKey = game.siteKey;
@@ -139,7 +158,7 @@ async function refresh() {
   showChampion(c);
   showWall();
   describe($('foe').value.trim());
-  if (c.id !== before) arena.put('a', c, c.image && (await cutout(c.image)));
+  if (c.id !== inRing) await putChampion(c);
   const skip = [c.name, ...game.beaten].map((n) => n.toLowerCase()), open = IDEAS.filter((n) => !skip.includes(n.toLowerCase()));
   $('picks').replaceChildren(...open.sort(() => Math.random() - 0.5).slice(0, 4).map((n) => el('button', { type: 'button', textContent: n, onclick: () => { $('foe').value = n; preview(); } })));
   $('remaining').textContent = !game.enabled ? 'The ring is closed for now. Check back soon.'
@@ -147,12 +166,12 @@ async function refresh() {
   ready();
   mountTurnstile();
 }
-const ready = () => { $('fight').disabled = busy || !game || !game.enabled || !game.remaining || $('foe').value.trim().length < 2; };
+const ready = () => { document.querySelectorAll('#log .watch').forEach((b) => { b.disabled = busy; }); $('fight').disabled = busy || !game || !game.enabled || !game.remaining || $('foe').value.trim().length < 2; };
 
 let typing;
 function preview() {
   const name = $('foe').value.trim();
-  picked = null; ready();
+  leave(); picked = null; ready();
   clearTimeout(typing);
   typing = setTimeout(() => { if (!busy) { const f = name ? { name } : null; showFoe(f); arena.put('b', f); } }, 120);
 }
@@ -195,6 +214,7 @@ async function start(e) {
   const typed = $('foe').value.trim(), back = picked;
   if (busy || typed.length < 2) return;
   busy = true; ready(); clearTimeout(typing);
+  await leave(); note('');
   $('calls').replaceChildren(); $('made').hidden = true;
   if (!back) { showFoe({ name: typed }); arena.put('b', { name: typed }); arena.pending(true); }
   working(back ? 'Letting it back in' : 'Claude is checking your challenger');
@@ -210,6 +230,7 @@ async function start(e) {
     const entry = await post('enter', back ? { back: back.id, token: pass } : { name: typed, token: pass });
     if (widget !== null) turnstile.reset(widget);
     if (entry.status !== 'entered') return stop(entry.message);
+    seen.add(entry.fight);
     $('pick').hidden = true;
     const foe = entry.fighter;
     showFoe(foe);
@@ -222,7 +243,7 @@ async function start(e) {
     const r = await post('fight', { fight: entry.fight });
     if (r.status !== 'done') return stop(r.message);
     if (r.champion.id !== game.champion.id) { // someone else's fight finished first
-      arena.put('a', r.champion, r.champion.image && (await cutout(r.champion.image)));
+      await putChampion(r.champion);
       say('The title changed hands while you waited. ' + r.champion.name + ' is the champion now.');
     }
     const calm = arena.mq.matches ? 0 : 1, pic = r.challenger.image && !foe.image ? await cutout(r.challenger.image) : null;
@@ -240,52 +261,171 @@ async function start(e) {
   }
 }
 
-// Plays the fight, one move per line.
-async function perform(r, first) {
-  const kept = r.winner === 'champion', level = [100, 100], hurt = (who, to) => { level[who === 'champion' ? 0 : 1] = to; energy(...level); };
+// Plays the fight, one move per line. first: also list the lines under the ring. quiet: someone else's
+// fight, so leave the rest of the page where it is. Returns false if it was cut short.
+async function perform(r, first, quiet) {
+  const turn = showing, kept = r.winner === 'champion', level = [100, 100], hurt = (who, to) => { if (turn !== showing) return; level[who === 'champion' ? 0 : 1] = to; energy(...level); };
   energy(100, 100);
-  if (arena.mq.matches || !r.script) { if (first) r.lines.forEach((l) => say(l)); hurt(kept ? 'challenger' : 'champion', 0); arena.set('over', r.winner); return; }
-  $('arena').scrollIntoView({ block: 'nearest' });
+  if (arena.mq.matches || !r.script) {
+    if (first) r.lines.forEach((l) => say(l));
+    if (quiet) for (const l of r.lines) { caption(l); await wait(2600); if (turn !== showing) return false; }
+    caption(''); hurt(kept ? 'challenger' : 'champion', 0); arena.set('over', r.winner);
+    return true;
+  }
+  if (!quiet) $('arena').scrollIntoView({ block: 'nearest' });
   const other = (who) => (who === 'champion' ? 'challenger' : 'champion');
-  await arena.play(r.script, r.winner, (i) => {
+  const whole = await arena.play(r.script, r.winner, (i) => {
     caption(r.lines[i]);
     if (first) say(r.lines[i]);
     const by = r.script.beats[i].by;
     setTimeout(() => hurt(other(by), i === 0 ? 74 : i === 1 ? 34 : 0), 1150);
   });
-  caption('');
+  if (whole) caption('');
+  return whole;
 }
 
-function finish(r) {
+// The end of a fight: the result, and buttons to watch it again or go back to the ring.
+function result(r, champLine) {
   const kept = r.winner === 'champion', top = kept ? r.champion : r.challenger;
-  showChampion(r.champion, kept ? streak(r.champion.wins + 1) : 'Out after ' + plural(r.champion.wins, 'win'));
+  showChampion(r.champion, champLine);
   showFoe(r.challenger, kept ? 'Defeated' : 'New champion');
   $('calls').append(el('h2', { textContent: (kept ? 'Still champion: ' : 'New champion: ') + top.name }));
+  $('after').hidden = false; $('replay').hidden = arena.mq.matches || !r.script;
+  busy = false; ready();
+  $('again').onclick = async () => { await reset(); $('foe').focus({ preventScroll: true }); };
+  $('replay').onclick = async () => {
+    busy = true; ready(); note(''); $('again').disabled = $('replay').disabled = true;
+    await enterRing(r);
+    arena.set('idle'); await wait(1300);
+    await perform(r, false);
+    busy = false; ready(); $('again').disabled = $('replay').disabled = false;
+  };
+}
+const enterRing = (r) => Promise.all([putChampion(r.champion), (async () => arena.put('b', r.challenger, r.challenger.image && (await cutout(r.challenger.image))))()]);
+
+function finish(r) {
+  result(r, r.winner === 'champion' ? streak(r.champion.wins + 1) : 'Out after ' + plural(r.champion.wins, 'win'));
   const rows = [
     ['Prompt for the drawing', r.made.look],
     ['Drawing', { drawn: 'Drawn by Gemini and checked by Claude', reused: 'Reused from an earlier fight' }[r.made.drawing] || 'None this time, so it fought as emoji'],
     ['AI cost', '$' + r.made.cost.toFixed(4)], ['AI time', (r.made.ms / 1000).toFixed(1) + ' seconds']];
   $('made-list').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
-  $('made').hidden = false; $('after').hidden = false; $('replay').hidden = arena.mq.matches || !r.script;
-  busy = false;
-  $('again').onclick = async () => { await reset(); $('foe').focus({ preventScroll: true }); };
-  $('replay').onclick = async () => {
-    busy = true; $('again').disabled = $('replay').disabled = true;
-    await Promise.all([['a', r.champion], ['b', r.challenger]].map(async ([k, f]) => arena.put(k, f, f.image && (await cutout(f.image)))));
-    arena.set('idle'); await wait(1300);
-    await perform(r, false);
-    busy = false; $('again').disabled = $('replay').disabled = false;
-  };
+  $('made').hidden = false;
   // Update the wall without touching the ring.
   fetch('/api/champion').then((x) => x.json()).then((g) => { if (g.champion) { game = g; showWall(); } }).catch(() => {});
-  if (logSeen) showLog();
+  updateLog();
 }
+
+// ---------- replays ----------
+async function replay(r) {
+  if (busy) return;
+  busy = true; ready(); await leave(); note('');
+  $('after').hidden = true; $('made').hidden = true; $('pick').hidden = true; $('calls').replaceChildren();
+  $('arena').scrollIntoView({ block: 'center' });
+  arena.set('idle');
+  showChampion(r.champion, 'Champion at the time'); showFoe(r.challenger);
+  await enterRing(r);
+  say('Fight ' + r.n + '. Odds: ' + r.champion.name + ' ' + r.chance + '%, ' + r.challenger.name + ' ' + (100 - r.chance) + '%.', 'odds');
+  await wait(arena.mq.matches ? 0 : 1600);
+  await perform(r, true);
+  result(r, r.winner === 'champion' ? 'Held the title' : 'Lost the title');
+}
+
+// ---------- watching other visitors ----------
+// The page asks what is happening every few seconds. If you aren't doing anything, someone else's fight
+// plays in the ring; if you are, a line above the form offers it.
+const live = new Map(), seen = new Set(); // other visitors' fights by id; ids already shown or not wanted
+let since = 0, lastFight = 0, lastTouch = Date.now(), timer;
+const free = () => !busy && !watching && $('after').hidden && !$('foe').value.trim();
+function note(text, fight) {
+  if ($('live').textContent !== (text || '')) $('live').textContent = text || '';
+  $('live-watch').hidden = !fight; $('live-watch').onclick = () => watch(fight);
+}
+async function poll() {
+  clearTimeout(timer);
+  if (document.hidden || Date.now() - lastTouch > 30 * 60000) { since = 0; return; } // picks up again when you come back
+  try {
+    const r = await (await fetch('/api/champion/live' + (since ? '?since=' + since : ''))).json(), now = new Map(r.fights.map((f) => [f.id, f]));
+    since = r.now - 10000; // overlap, so a result saved during the last check isn't missed
+    for (const [id, f] of live) if (f.status === 'fighting' && !now.has(id)) live.delete(id); // called off
+    for (const [id, f] of now) if (!seen.has(id)) { live.set(id, { ...f, got: Date.now() }); lastFight = Date.now(); }
+    offer();
+    // The title moved on without a fight to show for it.
+    if (r.title !== game.champion.id + ':' + game.champion.wins && !live.size && !busy && !watching && $('after').hidden) refresh().then(updateLog).catch(() => {});
+  } catch { /* try again next time */ }
+  clearTimeout(timer);
+  timer = setTimeout(poll, Date.now() - lastFight < 120000 ? 3000 : 7000);
+}
+function offer() {
+  for (const [id, f] of live) if (seen.has(id) || Date.now() - f.got > 90000 && f.status === 'done') live.delete(id);
+  if (busy || watching) return;
+  const next = [...live.values()].sort((a, b) => b.at - a.at)[0];
+  if (!next) return note('');
+  if (free()) return watch(next);
+  note(next.status === 'done' ? next.challenger.name + ' just fought ' + mid(next.champion.name) + '.' : 'Another visitor sent in ' + mid(next.challenger.name) + '.', next);
+}
+async function watch(f) {
+  if (busy || watching) return;
+  const turn = ++showing, start = Date.now(), here = () => turn === showing;
+  let drawn; // whether the challenger's drawing is up
+  watching = f.id;
+  if (!$('after').hidden) { $('foe').value = ''; picked = null; } // your last fight is over
+  $('after').hidden = true; $('made').hidden = true; $('pick').hidden = false; $('calls').replaceChildren();
+  arena.set('idle');
+  const names = () => f.challenger.name + ' against ' + mid(f.champion.name);
+  note('Live from another visitor: ' + names());
+  showChampion(f.champion, 'Champion'); showFoe(f.challenger, 'Sent in by another visitor');
+  if (f.champion.id !== inRing) putChampion(f.champion);
+  if (f.status === 'fighting') {
+    const pic = f.challenger.image && (await cutout(f.challenger.image));
+    if (!here()) return;
+    arena.put('b', f.challenger, pic); drawn = !!pic;
+    arena.pending(!f.challenger.image);
+    if (f.entrance) caption(f.entrance);
+    while (f && f.status === 'fighting' && Date.now() - start < 120000) { await wait(250); if (!here()) return; f = live.get(f.id); }
+  }
+  seen.add(watching);
+  if (f && f.status === 'done') {
+    caption(''); live.delete(f.id);
+    if (f.champion.id !== inRing) showChampion(f.champion, 'Champion');
+    showFoe(f.challenger, 'Sent in by another visitor');
+    note('Live from another visitor: ' + names());
+    const pic = !drawn && f.challenger.image && (await cutout(f.challenger.image));
+    if (f.champion.id !== inRing) await putChampion(f.champion);
+    if (!here()) return;
+    if (!drawn) arena.put('b', f.challenger, pic);
+    arena.pending(false);
+    await wait(arena.mq.matches ? 0 : 2200);
+    if (!here() || !(await perform(f, false, true)) || !here()) return;
+    const kept = f.winner === 'champion';
+    note((kept ? 'Still champion: ' : 'New champion: ') + (kept ? f.champion : f.challenger).name);
+    showFoe(f.challenger, kept ? 'Defeated' : 'New champion');
+    await wait(4000);
+  } else { caption(''); note('That fight was called off.'); await wait(2500); }
+  if (!here()) return;
+  const back = picked;
+  await leave(); updateLog();
+  if (busy || watching) return;
+  if (back) bringBack(back); else if ($('foe').value.trim()) preview();
+  offer();
+}
+// Stops showing someone else's fight and puts the ring back.
+function leave() {
+  if (!watching) return;
+  seen.add(watching); watching = null; showing++;
+  caption(''); note(''); arena.pending(false);
+  if (arena.winner === 'challenger') arena.a = arena.cloud(null, -1);
+  arena.set('idle'); inRing = null; showFoe(null); arena.b = arena.cloud(null, 1);
+  return refresh().catch(() => {});
+}
+for (const e of ['pointermove', 'pointerdown', 'keydown', 'scroll']) addEventListener(e, () => { const away = Date.now() - lastTouch > 30 * 60000; lastTouch = Date.now(); if (away) poll(); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastTouch = Date.now(); poll(); } });
 
 async function reset() {
   $('after').hidden = true; $('made').hidden = true; $('calls').replaceChildren(); $('pick').hidden = false; $('foe').value = '';
   picked = null; busy = false;
   if (arena.winner === 'challenger') arena.a = arena.cloud(null, -1);
-  game = null; // draw whoever holds the title now
+  inRing = null; // draw whoever holds the title now
   arena.set('idle'); showFoe(null); arena.b = arena.cloud(null, 1);
   await refresh().catch(() => {});
 }
@@ -294,7 +434,7 @@ $('foe').addEventListener('input', preview);
 $('fight-form').addEventListener('submit', start);
 $('fight').disabled = true;
 showFoe(null);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && $('after').hidden) refresh().catch(() => {}); });
-refresh().catch(() => { $('remaining').textContent = "Couldn't reach the server. Please refresh."; });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && !watching && $('after').hidden) refresh().catch(() => {}); });
+refresh().then(poll).catch(() => { $('remaining').textContent = "Couldn't reach the server. Please refresh."; });
 // The "?" is first drawn before the web font arrives; redraw it once it has.
-document.fonts.ready.then(() => { if (!busy && !$('foe').value) arena.b = arena.cloud(null, 1); });
+document.fonts.ready.then(() => { if (!busy && !watching && !$('foe').value) arena.b = arena.cloud(null, 1); });

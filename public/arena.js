@@ -182,10 +182,13 @@ export class Arena {
   // Hologram mode: shown on the challenger's side until its drawing arrives.
   pending(on) { this.b.pending = on; }
   set(phase, winner) {
-    this.phase = phase; this.winner = winner || null; this.age = 0; this.script = null; this.fx = [];
+    const cut = this.script;
+    this.phase = phase; this.winner = winner || null; this.age = 0; this.script = this.beam = this.rope = null; this.fx = [];
     document.body.dataset.phase = phase;
+    if (cut) cut.done(false);
   }
   // Plays one fight. beats = [{ by: 'champion' | 'challenger', move }] x 3; onBeat(i) runs as each starts.
+  // Resolves to true at the end, or false if something else took over the arena.
   play(script, winner, onBeat) {
     this.set('fight', winner);
     this.b.pending = false;
@@ -242,7 +245,7 @@ export class Arena {
         if (out.burst) target.gone = v;
       }
     }
-    if (this.age >= end) { this.script = null; this.beam = this.rope = null; this.phase = 'over'; document.body.dataset.phase = 'over'; this.age = 0; this.spark(W / 2, this.H * 0.4, 120, () => (Math.random() < 0.5 ? '#eaff8f' : '#ffffff'), 1.4); sc.done(); }
+    if (this.age >= end) { this.script = null; this.beam = this.rope = null; this.phase = 'over'; document.body.dataset.phase = 'over'; this.age = 0; this.spark(W / 2, this.H * 0.4, 120, () => (Math.random() < 0.5 ? '#eaff8f' : '#ffffff'), 1.4); sc.done(true); }
     return P;
   }
   draw() {
