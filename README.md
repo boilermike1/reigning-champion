@@ -19,6 +19,7 @@ Visitor types a name  →  Turnstile  →  Haiku: screen it, score it, describe 
 ```
 
 - **Odds, then a draw.** In my early testing, when Claude picked the winner directly, it fell for the same fighter nearly every time (a snail won 10 out of 10). Now Claude gives a percent chance without knowing which fighter holds the title, and sees the two in random order. The draw does the rest.
+- **Rock, paper, scissors.** Claude rates how squarely each fighter's nature hits this particular opponent's weak spot, and isn't shown the scores. A fighter that does well against everyone has part of that edge taken back. In a round-robin of 14 fighters, the matchup explained about 80% of the odds, up from 20% when Claude simply gave a percent chance.
 - **Champions tire.** Each win takes 2 points off the champion's chances, up to 30, so no one is likely to hold the title for very long.
 - **A second read.** The fight report occasionally sounded as if the wrong fighter had won. A separate Haiku call now reads each report and says who lost. If that doesn't match the result, the report is rewritten once, and after that a plain closing line is used.
 - **Animated by the script.** Claude picks a move for each line (charge, slam, trap and so on) and how the loser leaves. `arena.js` turns those into a canvas animation, using the drawing with its background removed.

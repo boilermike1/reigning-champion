@@ -274,11 +274,13 @@ export async function fight(request, env, { visitor }) {
         ])
         : [await env.DB.prepare("UPDATE champ_reigns SET wins = wins + 1 WHERE id = ? AND ended_at IS NULL").bind(champ.reign_id).run()];
       if (saved.meta.changes) {
+        const count = env.DB.prepare("UPDATE champ_fighters SET edge_sum = edge_sum + ?, edge_n = edge_n + 1 WHERE id = ?");
+        await env.DB.batch([count.bind(verdict.edge, champ.id), count.bind(-verdict.edge, foe.id)]);
         await finish({ status: "done", champion_id: champ.id, reign_id: champ.reign_id, winner: verdict.winner, chance: verdict.chance, lines: JSON.stringify(verdict.lines), script: JSON.stringify(verdict.script), done_at: Date.now() });
         return json({
           status: "done", winner: verdict.winner, chance: verdict.chance, lines: verdict.lines, script: verdict.script,
           champion: { ...publicFighter(champ), wins: champ.wins }, challenger: publicFighter(foe),
-          made: { look: foe.look, drawing: drew || (foe.image_key ? "reused" : foe.no_drawing ? "declined" : "skipped"), cost: round(spent), ms: (row.ms || 0) + Date.now() - started },
+          made: { way: verdict.way, look: foe.look, drawing: drew || (foe.image_key ? "reused" : foe.no_drawing ? "declined" : "skipped"), cost: round(spent), ms: (row.ms || 0) + Date.now() - started },
         });
       }
       champ = await currentReign(env);

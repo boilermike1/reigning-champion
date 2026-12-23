@@ -306,6 +306,7 @@ const enterRing = (r) => Promise.all([putChampion(r.champion), (async () => aren
 function finish(r) {
   result(r, r.winner === 'champion' ? streak(r.champion.wins + 1) : 'Out after ' + plural(r.champion.wins, 'win'));
   const rows = [
+    ...(r.made.way ? [["Champion's best answer", r.made.way.champion], ["Challenger's best answer", r.made.way.challenger]] : []),
     ['Prompt for the drawing', r.made.look],
     ['Drawing', { drawn: 'Drawn by Gemini and checked by Claude', reused: 'Reused from an earlier fight' }[r.made.drawing] || 'None this time, so it fought as emoji'],
     ['AI cost', '$' + r.made.cost.toFixed(4)], ['AI time', (r.made.ms / 1000).toFixed(1) + ' seconds']];
