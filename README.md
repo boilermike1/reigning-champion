@@ -43,6 +43,7 @@ Visitor types a name  →  Turnstile  →  Haiku: screen it, score it, describe 
 | [`src/claude.js`](src/claude.js), [`src/gemini.js`](src/gemini.js) | One function each: a Claude call that returns JSON, and a Gemini picture |
 | [`src/index.js`](src/index.js), [`src/access.js`](src/access.js) | Routes, Turnstile, and the Access check for `/admin` |
 | [`public/champion.js`](public/champion.js) | The page: entering, waiting, fighting, the wall |
+| [`public/ideas.js`](public/ideas.js) | The suggested challengers, which change every day |
 | [`public/arena.js`](public/arena.js) | The animation: background removal, particles, moves |
 | [`public/emoji.js`](public/emoji.js) | Guesses emoji from what's typed, for the preview |
 

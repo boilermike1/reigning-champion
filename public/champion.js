@@ -1,6 +1,7 @@
 // Reigning Champion: the page flow. arena.js draws; the server (src/champion.js) does the AI work and
 // keeps the champion.
 import { Arena, cutout, standIn } from './arena.js';
+import { ideas } from './ideas.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(Boolean)); return e; };
@@ -8,8 +9,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const streak = (n) => plural(n, 'win') + (n > 1 ? ' in a row' : '');
 const mid = (name) => name.replace(/^(A|An|The|Two|Three|Some|Ten) /, (x) => x.toLowerCase()); // "A mop" inside a sentence
-
-const IDEAS = ['Ten thousand bees', 'T. rex on roller skates', 'Octopus with eight swords', 'The Moon', 'The concept of Mondays', 'A shark in a bow tie', 'A tax audit', 'A revolving door', 'A very patient snail', 'A slightly damp sock', 'A haunted vending machine', 'A knight made of cheese', 'A raccoon with a plan', 'A runaway shopping cart', 'An angry thundercloud', 'A cactus that wants a hug'];
 
 const arena = new Arena($('arena'));
 arena.set('idle');
@@ -159,8 +158,7 @@ async function refresh() {
   showWall();
   describe($('foe').value.trim());
   if (c.id !== inRing) await putChampion(c);
-  const skip = [c.name, ...game.beaten].map((n) => n.toLowerCase()), open = IDEAS.filter((n) => !skip.includes(n.toLowerCase()));
-  $('picks').replaceChildren(...open.sort(() => Math.random() - 0.5).slice(0, 4).map((n) => el('button', { type: 'button', textContent: n, onclick: () => { $('foe').value = n; preview(); } })));
+  $('picks').replaceChildren(...ideas([c.name, ...game.beaten]).map((n) => el('button', { type: 'button', textContent: n, onclick: () => { $('foe').value = n; preview(); } })));
   $('remaining').textContent = !game.enabled ? 'The ring is closed for now. Check back soon.'
     : game.remaining ? plural(game.remaining, 'fight') + ' left for you today.' : 'No fights left for you today. Come back tomorrow.';
   ready();
