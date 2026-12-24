@@ -30,25 +30,19 @@ const POOL = ['Ten thousand bees', 'A revolving door', 'T. rex on roller skates'
   'A narwhal with a fencing coach', 'A blanket fort', 'An avalanche of marshmallows', 'A plumber from space',
   'A beekeeper with no bees', 'A spinning top', 'Jet lag', 'A phoenix with a cold'];
 
-// One of these is offered each day too. Empty means no one in particular.
-const FEATURED = [];
-
 const PER_DAY = 4;
 const DAY_ONE = Date.UTC(2026, 11, 23) / 864e5;
 const chicago = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-// Four from the pool plus a featured one. Any that can't enter right now are swapped for others further down the list.
+// Four a day. Any that can't enter right now are swapped for others further down the list.
 export function ideas(taken, now = Date.now()) {
   const day = Math.max(0, Date.parse(chicago.format(now)) / 864e5 - DAY_ONE), out = new Set(taken.map((n) => n.toLowerCase()));
-  const from = (list, start, count) => {
-    const picks = [], used = new Set();
-    for (let i = 0; i < list.length && picks.length < count; i++) {
-      // Swaps come from halfway around the list, so tomorrow's picks stay fresh.
-      const k = (start + i + (i < count ? 0 : list.length >> 1)) % list.length;
-      if (!used.has(k) && !out.has(list[k].toLowerCase())) picks.push(list[k]);
-      used.add(k);
-    }
-    return picks;
-  };
-  return [...from(FEATURED, day, 1), ...from(POOL, day * PER_DAY, PER_DAY)];
+  const picks = [], used = new Set(), start = day * PER_DAY;
+  for (let i = 0; i < POOL.length && picks.length < PER_DAY; i++) {
+    // Swaps come from halfway around the list, so tomorrow's picks stay fresh.
+    const k = (start + i + (i < PER_DAY ? 0 : POOL.length >> 1)) % POOL.length;
+    if (!used.has(k) && !out.has(POOL[k].toLowerCase())) picks.push(POOL[k]);
+    used.add(k);
+  }
+  return picks;
 }
