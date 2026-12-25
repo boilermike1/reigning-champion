@@ -15,9 +15,12 @@ const ENTRY_MINUTES = 15;    // how long an entered challenger can wait before i
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-const dayStart = () => {
-  const d = new Date();
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+// The day (fight limits and the budget) starts at midnight in Chicago, 5 or 6 hours after midnight UTC.
+const CHICAGO = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric" });
+const chicago = (t) => Object.fromEntries(CHICAGO.formatToParts(t).map((p) => [p.type, Number(p.value)]));
+export const dayStart = (now = Date.now()) => {
+  const { year, month, day } = chicago(now), summer = Date.UTC(year, month - 1, day, 5);
+  return chicago(summer).hour === 0 ? summer : summer + 3_600_000;
 };
 // The day's AI budget. CHAMPION_BOOST_USD replaces the usual amount until CHAMPION_BOOST_UNTIL, then stops by itself.
 export const dailyBudget = (env, now = Date.now()) =>
