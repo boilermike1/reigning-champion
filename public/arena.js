@@ -122,7 +122,8 @@ const EXITS = {
   stuck: (v) => ({ sink: ease(v), x: 0.025 * Math.sin(v * 60) * (1 - v) }),
   leaves: (v) => ({ flip: v > 0.12, x: 2.2 * span(v, 0.2, 1), y: -0.07 * Math.abs(Math.sin(v * 20)), a: 1 - span(v, 0.85, 1) }),
 };
-const BEAT = [2.4, 2.4, 3.6]; // seconds for the opening, the turn and the finish
+const MOVE_TIME = 2.4, FINISH = 3.6; // seconds for one move, and for the finish with its exit
+const PAUSE = 0.5; // a breath after each move, in fights of more than three (the older ones)
 
 export class Arena {
   constructor(canvas) {
@@ -187,12 +188,13 @@ export class Arena {
     document.body.dataset.phase = phase;
     if (cut) cut.done(false);
   }
-  // Plays one fight. beats = [{ by: 'champion' | 'challenger', move }] x 3; onBeat(i) runs as each starts.
+  // Plays one fight. beats = [{ by: 'champion' | 'challenger', move }] in order; onBeat(i) runs as each starts.
   // Resolves to true at the end, or false if something else took over the arena.
   play(script, winner, onBeat) {
     this.set('fight', winner);
     this.b.pending = false;
-    const beats = script.beats.map((b, i) => ({ by: b.by, move: MOVES[b.move] || MOVES.charge, start: BEAT.slice(0, i).reduce((x, y) => x + y, 0), len: BEAT[i], hit: 0 }));
+    const each = MOVE_TIME + (script.beats.length > 3 ? PAUSE : 0), end = script.beats.length - 1;
+    const beats = script.beats.map((b, i) => ({ by: b.by, move: MOVES[b.move] || MOVES.charge, start: each * i, len: i === end ? FINISH : each, hit: 0 }));
     return new Promise((done) => { this.script = { beats, exit: EXITS[script.exit] || EXITS.toppled, at: -1, onBeat, done }; });
   }
 
@@ -213,11 +215,11 @@ export class Arena {
   poses(dt) {
     const { W, S } = this, P = { a: {}, b: {} }, gap = Math.max(0.12, (W * 0.5 - S * 0.62) / S), sc = this.script;
     if (!sc) return P;
-    const end = BEAT[0] + BEAT[1] + BEAT[2];
+    const n = sc.beats.length - 1, end = sc.beats[n].start + sc.beats[n].len;
     let i = sc.beats.findIndex((b) => this.age < b.start + b.len);
-    if (i < 0) i = 2;
+    if (i < 0) i = n;
     if (i !== sc.at) { sc.at = i; sc.onBeat && sc.onBeat(i); }
-    const b = sc.beats[i], last = i === 2, u = clamp((this.age - b.start) / b.len), tempo = last ? u * 1.5 : u; // the finish runs at the same speed, then leaves time for the exit
+    const b = sc.beats[i], last = i === n, tempo = clamp((this.age - b.start) / MOVE_TIME, 0, last ? 1.5 : 1); // the finish leaves time for the exit
     const by = b.by === 'champion' ? 'a' : 'b', to = by === 'a' ? 'b' : 'a', pose = b.move.at(clamp(tempo), gap);
     P[by] = pose.A; P[to] = pose.D;
     // Offsets are written as "toward the opponent" for A and "away" for D; both point the same way on screen.

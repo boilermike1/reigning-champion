@@ -22,6 +22,7 @@ Visitor types a name  →  Turnstile  →  Haiku: screen it, score it, describe 
 - **Rock, paper, scissors.** Claude rates how squarely each fighter's nature hits this particular opponent's weak spot, and isn't shown the scores. A fighter that does well against everyone has part of that edge taken back. In a round-robin of 14 fighters, the matchup explained about 80% of the odds, up from 20% when Claude simply gave a percent chance.
 - **Champions tire.** Each win takes 2 points off the champion's chances, up to 30, so no one is likely to hold the title for very long.
 - **A second read.** The fight report occasionally sounded as if the wrong fighter had won. A separate Haiku call now reads each report and says who lost. If that doesn't match the result, the report is rewritten once, and after that a plain closing line is used.
+- **Close fights.** The code decides who has the upper hand in each of the five lines before Claude writes them. The loser always gets two, so the result isn't obvious until the end.
 - **Animated by the script.** Claude picks a move for each line (charge, slam, trap and so on) and how the loser leaves. `arena.js` turns those into a canvas animation, using the drawing with its background removed.
 - **Something to watch while you wait.** A drawing usually takes 7 to 15 seconds, so a hologram made of emoji stands in until it's ready.
 - **Wall of champions.** Three wins in a row earns a permanent place. Past champions can be sent back in, and any drawing can be saved with a transparent background.

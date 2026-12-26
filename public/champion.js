@@ -272,11 +272,13 @@ async function perform(r, first, quiet) {
   }
   if (!quiet) $('arena').scrollIntoView({ block: 'nearest' });
   const other = (who) => (who === 'champion' ? 'challenger' : 'champion');
+  // Energy left after each hit. A longer fight is neck and neck until the end.
+  const long = r.script.beats.length > 3, left = { [r.winner]: long ? [70, 28] : [74], [other(r.winner)]: long ? [68, 30, 0] : [74, 34, 0].slice(-r.script.beats.filter((b) => b.by === r.winner).length) };
   const whole = await arena.play(r.script, r.winner, (i) => {
     caption(r.lines[i]);
     if (first) say(r.lines[i]);
-    const by = r.script.beats[i].by;
-    setTimeout(() => hurt(other(by), i === 0 ? 74 : i === 1 ? 34 : 0), 1150);
+    const hit = other(r.script.beats[i].by), to = left[hit].shift();
+    setTimeout(() => hurt(hit, to), 1150);
   });
   if (whole) caption('');
   return whole;
